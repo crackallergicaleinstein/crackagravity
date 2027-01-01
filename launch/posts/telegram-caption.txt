@@ -1,0 +1,17 @@
+crackagravity — updated. Your coding apps' limits, for other works.
+
+Three lanes, one localhost API: Antigravity (37 models), OpenCode (363), ChatGPT/Codex. One key, one quota panel, OpenAI + Claude + Responses shapes.
+
+We reverse engineered the clients. Each spends your quota on its own scaffolding before your message is read:
+
+• Antigravity: 21,830 prompt tokens per turn → 6–38 here
+• OpenCode: a 4,000-char system message cost 4,019 tokens → 18
+• Codex: four developer messages, ~37k chars → never sent
+
+Thinking is a number, not a word: 1024/8192/30000 → 153/348/1218 thought tokens, measured.
+
+And the catalog lies — four slugs share one "Gemini 3.5 Flash Lite" label. Use the model id.
+
+Server-side filters untouched. Windows, Node 20+, one sign-in per source.
+
+https://github.com/crackallergicaleinstein/crackagravity
