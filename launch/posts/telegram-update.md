@@ -1,108 +1,111 @@
-# Telegram — update post
+# Telegram — update post (EN)
 
 Paste as-is. Plain Markdown, no client-specific syntax.
 
 ---
 
-**crackagravity — yangilandi. Uch client, uch kvota, bitta port.**
+**crackagravity — updated. Three clients, three quotas, one port.**
 
-Endi coding app'laringizning limitlarini boshqa ishlarga ishlatasiz. Uchtasini
-ham ochdik:
+Your coding apps' limits, now usable for other work. All three lanes are open:
 
-• **Antigravity** — 37 model, Google akkaunt kvotasi
-• **OpenCode** — 363 model, lokal servis (free + OpenRouter)
-• **ChatGPT / Codex** — sizning Codex sessiyangiz, jonli katalog
+• **Antigravity** — 37 models, your Google account's quota
+• **OpenCode** — 363 models, the local service (free + OpenRouter)
+• **ChatGPT / Codex** — your own Codex session, live catalog
 
-Bitta kalit (`agy_…`), bitta quota panel, bitta localhost API. OpenAI
+One key (`agy_…`), one quota panel, one localhost API. OpenAI
 `chat/completions`, Claude `/v1/messages`, OpenAI Responses `/v1/responses` —
-hammasi shu portda.
+all on the same port.
 
-**Nima qildik: ularning tizimini teskari ochdik.**
+**What we did: reverse engineered their system.**
 
-Har client sizning kvotangizni o'zining "skafold"iga sarflaydi. O'lchab ko'rdik:
+Every client spends your quota on its own scaffolding before your message is
+read. We measured it:
 
-• Antigravity: `agy -p "hi"` = **21,830 prompt token**. 65,891 belgilik system
-prompt, 14 tool deklaratsiyasi, har tool call uchun alohida "rater" so'rovi,
-235 MB jarayon. Bu repo: **6–38 token**.
+• Antigravity: `agy -p "hi"` = **21,830 prompt tokens**. A 65,891-character
+system prompt, 14 tool declarations, a separate "rater" request per tool call, a
+235 MB process. This repo: **6–38 tokens**.
 
-• OpenCode: ~30,500 belgilik harness prompt + har `AGENTS.md` `role: system`
-bo'lib. 4,000 belgilik system xabari: odatdagi yo'lda **4,019 token**, bizda
-**18 token**.
+• OpenCode: ~30,500-character harness prompt plus every `AGENTS.md` as
+`role: system`. A 4,000-character system message costs **4,019 prompt tokens**
+on the normal path, **18** through here.
 
-• ChatGPT / Codex: `instructions` bo'sh — preamble `input` ichida **to'rt
-`developer` xabar** bo'lib keladi (29,439 + 5,411 + 2,160 + 271 belgi). 19,000
-belgilik prefiks bilan ham, usiz ham: **12 token**. Ya'ni umuman bormaydi.
+• ChatGPT / Codex: `instructions` is empty — the preamble rides in `input` as
+**four `developer` messages** (29,439 + 5,411 + 2,160 + 271 characters). With a
+19,000-character prefix and without it: **12 prompt tokens both ways**. It never
+leaves the process.
 
-**Thinking budget — ko'rinmas cheklov ochildi.**
+**Thinking budget — the invisible restriction, cracked.**
 
-UI'dagi "low / medium / high" — bu shunchaki so'z. Simga chiqadigan narsa
-**raqam**: `thinkingConfig.thinkingBudget`. Model ko'tarmagan so'z yuborsangiz
-400 qaytaradi ("Thinking level MINIMAL is not supported for this model"). Shuning
-uchun raqam yuboramiz. O'lchangan:
+The words in the UI ("low / medium / high") are just presets. What goes on the
+wire is a **number**: `thinkingConfig.thinkingBudget`. Send a word the model
+doesn't carry and the backend returns 400 — "Thinking level MINIMAL is not
+supported for this model". So we send the number. Measured:
 
-1024 → 153 thought token
+1024 → 153 thought tokens
 8192 → 348
 30000 → 1218
 
-Bitta prompt, uch byudjet, uch haqiqiy o'lchov. Va `max_tokens` byudjetga qarab
-avtomatik ko'tariladi — aks holda o'z javobingizni o'zingiz qisib qo'yardi.
+One prompt, three budgets, three real measurements. `max_tokens` is raised by the
+budget automatically, because thoughts count against the output cap — otherwise
+you'd be capping your own answer.
 
-**Fake model — katalog yolg'on gapiradi.**
+**Fake model — the catalog lies.**
 
-`/v1/models` da to'rt xil slug bitta nom bilan turadi:
+Four different slugs in the live catalog answer to one name:
 
 `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-flash-thinking`,
-`gemini-3.5-flash-lite` — hammasi **"Gemini 3.5 Flash Lite"**.
+`gemini-3.5-flash-lite` — all labelled **"Gemini 3.5 Flash Lite"**.
 
-Slug 2.5 deydi, yorliq 3.5. Qaysi birini chaqirayotganingizni faqat slug
-aytadi — shuning uchun model ID bilan ishlaymiz, chiroyli nom bilan emas.
+The slug says 2.5, the label says 3.5, and three of them are not the model the
+label claims. Pick by `id`, never by the pretty name.
 
-**Quota panel endi yolg'on gapirmaydi.**
+**The quota panel stopped lying.**
 
-To'rt guruh, har biri o'z manbasidan:
+Four groups, each read from its own source:
 
 • Gemini: `gemini-weekly`, `gemini-5h`
 • Claude/GPT: `3p-weekly`, `3p-5h`
-• OpenCode: free limit holati
-• ChatGPT: 5h va haftalik oyna
+• OpenCode: free-limit state
+• ChatGPT: 5h and weekly windows
 
-O'qib bo'lmasa `unknown` deb yozadi. Soxta 100% yo'q — ishonchsiz raqam
-raqamsizlikdan yomonroq.
+If a source cannot be read, the row says `unknown`. No fabricated 100% — a number
+you can't trust is worse than no number.
 
-**Halol cheklovlar:**
+**Honest limits:**
 
-• Gemini'ning server tomonidagi content filter'i va model rad javoblari
-o'zgarmagan — oddiy 200 bo'lib qaytadi. Bu filtrni chetlab o'tish emas.
-• Windows kerak (credential store wincred).
-• Har source uchun bir marta sign-in. Repo ko'chadi, akkauntlar ko'chmaydi.
-• npm paketsiz, build'isiz, sirli binary'siz.
+• Gemini's server-side content filter and model refusals are **untouched** —
+they come back as a normal 200. This is not filter circumvention.
+• Windows required (the credential store is wincred).
+• One sign-in per source. The repo moves; the accounts don't.
+• No npm deps, no build step, no mystery binary.
 
-Kod, o'lchovlar va zaifliklar ro'yxati — README'da.
-
-https://github.com/crackallergicaleinstein/crackagravity
-
----
-
-## Qisqa versiya (comment / kanal)
-
-crackagravity yangilandi: coding app'laringizning kvotasi endi oddiy localhost
-API. Uch source — Antigravity (37 model), OpenCode (363), ChatGPT/Codex — bitta
-kalit, bitta quota panel.
-
-Ularning tizimini teskari ochdik: Antigravity 21,830 token skafold yuboradi,
-bizda 6–38. OpenCode'ning 4,000 belgilik system xabari 4,019 token edi, bizda
-18. Codex to'rt `developer` xabar (~37k belgi) yuboradi — bizda 0.
-
-Thinking — so'z emas, raqam: 1024/8192/30000 → 153/348/1218 thought token,
-o'lchangan. Va katalogdagi to'rt xil slug bitta "Gemini 3.5 Flash Lite" nomi
-bilan turadi — model ID bilan ishlang.
+Code, measurements and the weakness list are in the README.
 
 https://github.com/crackallergicaleinstein/crackagravity
 
 ---
 
-## Bitta qator (X / bio)
+## Short version (comment / channel)
 
-crackagravity: uch coding client'ning kvotasi — bitta localhost API.
-Ularning promptlarini kesdik: 21,830 → 6–38 token. Thinking — so'z emas, raqam.
+crackagravity updated: your coding apps' quotas as a plain localhost API. Three
+sources — Antigravity (37 models), OpenCode (363), ChatGPT/Codex — one key, one
+quota panel.
+
+We reverse engineered the clients: Antigravity ships 21,830 tokens of scaffolding
+per turn, we send 6–38. OpenCode's 4,000-character system message cost 4,019
+prompt tokens, now 18. Codex sends four `developer` messages (~37k characters),
+now zero.
+
+Thinking is a number, not a word: 1024/8192/30000 → 153/348/1218 thought tokens,
+measured. And four different slugs in the catalog share one "Gemini 3.5 Flash
+Lite" label — use the model id.
+
+https://github.com/crackallergicaleinstein/crackagravity
+
+---
+
+## One-liner (X / bio)
+
+crackagravity: three coding clients' quotas behind one localhost API. We cut
+their prompts — 21,830 → 6–38 tokens. Thinking is a number, not a word.
 https://github.com/crackallergicaleinstein/crackagravity
