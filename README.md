@@ -2,14 +2,19 @@
 
 **crackagravity solves the quota problem. Your coding app's limits, but for other works.**
 
-You have a Google account sitting in the Antigravity client. That client burns
-your quota on 16.5k tokens of its own system prompt before your question even
-lands. This repo takes the same quota, the same models, the same backend — and
-strips every last bit of that vendor scaffolding out of the request.
+You have coding clients sitting on this machine, and every one of them burns your
+quota on its own harness before your question lands. Antigravity spends 16.5k
+tokens introducing itself. OpenCode spends ~7.6k. Codex spends ~37k characters
+across four `developer` messages, then asks the model to be a good colleague for
+another few thousand tokens.
 
-No harness prompt. No 14-tool roster. No "Proctor" rater sniffing your tool
-calls. No 235 MB process spawned per turn. No hub. Just one HTTPS POST with your
-actual message in it.
+This repo takes the same quotas, the same models, the same backends — and strips
+every last bit of that client-side scaffolding out of the request. All three, one
+port, one key.
+
+No harness prompt. No 14-tool roster. No "Proctor" rater sniffing your tool calls.
+No 235 MB process spawned per turn. No four-message preamble telling the model who
+it is. No hub. Just one HTTPS POST with your actual message in it.
 
 ![api tab](docs/images/api.png)
 
@@ -20,11 +25,16 @@ actual message in it.
 Nobody's problem here is "tokens are interesting". The problem is the invoice.
 
 Claude Opus, Sonnet, Gemini Pro through an API cost real money per million
-tokens. Meanwhile the Antigravity subscription already sitting on your machine
-covers those same models — and depending on region, student plans and whatever
-promo is running, that subscription is **free, a couple of bucks, or bundled with
-a carrier**. Want to use it from Cline, aider or your own script? Buy API
+tokens. Meanwhile the subscriptions already sitting on your machine cover those
+same models — and depending on region, student plans and whatever promo is
+running, those subscriptions are **free, a couple of bucks, or bundled with a
+carrier**. Want to use them from Cline, aider or your own script? Buy API
 credits, or upgrade the "big plan". Like a peasant.
+
+It is worse than that, because you are paying twice: once for the subscription,
+and again for the privilege of your own quota being spent on the client's
+self-introduction. Antigravity, OpenCode and Codex each spend your allowance
+before your message is even read.
 
 And the part nobody says out loud: the quota is **per account, per month**. Fresh
 signup, fresh promo, all the modern models again for another thirty days. Whether
@@ -32,19 +42,21 @@ that is against Google's terms is between you and Google; accounts get flagged,
 that's the cost of doing business. The repo doesn't do account rotation for you —
 it just stops wasting the quota you got.
 
-This repo says no. Same models, same endpoint, **your already-paid quota**,
+This repo says no. Same models, same endpoints, **your already-paid quota**,
 exposed as a normal OpenAI + Claude compatible API on localhost. If you already
-pay for the subscription, the marginal cost of a request is **zero**.
+pay for the subscriptions, the marginal cost of a request is **zero**.
 
 The 21,830-token number below is the *reason it felt broken*: the stock client
 poured your quota into its own scaffolding, so even "free" ran out after a
 handful of questions. Strip that and the same money covers a hundred times more
-work.
+work — and the same subtraction applies to the other two clients.
 
-## Read this before you touch anything, idiot
+## Three clients, three harnesses, one trick
 
-The stock CLI (`agy -p "hi"`) costs **21,830 prompt tokens** for a three-word
-answer. Why? Because every call drags this junk along:
+Every one of them does the same thing: build a big preamble, send it as part of
+your turn, and bill you for it. The shapes differ, the grift is identical.
+
+### Antigravity — 21,830 prompt tokens for `agy -p "hi"`
 
 | what the stock client sends | what it costs you |
 |---|---|
@@ -53,47 +65,137 @@ answer. Why? Because every call drags this junk along:
 | a whole second request (`agent_monitoring`) to a "safety rater" per tool call | 2,704 tokens |
 | one 235 MB `agy.exe` process, per turn | ~7 seconds of your life |
 
+This repo sends **6–38 prompt tokens** for the same answer.
+
+### OpenCode — ~7.6k tokens of harness before your message
+
+| what the stock client sends | what it costs you |
+|---|---|
+| its agent harness prompt | ~30,500 characters ≈ 7.6k tokens |
+| every loaded `AGENTS.md`, as `role: system` | whatever your repo weighs |
+| the full tool schema | ~13,600 characters |
+
+Measured on a 4,000-character system message with a one-word reply:
+
+| request | prompt tokens |
+|---|---:|
+| OpenCode's normal path | **4,019** |
+| through this repo | **18** |
+
+### ChatGPT / Codex — ~37k characters across four developer messages
+
+Captured from a real `POST /backend-api/codex/responses`:
+
+| what the stock client sends | size |
+|---|---:|
+| harness prompt ("You are Codex, an agent based on…") | 29,439 chars |
+| skills roster | 5,411 chars |
+| multi-agent role | 2,160 chars |
+| delegation policy | 271 chars |
+| plus the project's `AGENTS.md` as a `user` item | repo-dependent |
+
+Measured on the same prompt, with and without a 19,000-character
+`system` + `developer` prefix:
+
+| request | prompt tokens |
+|---|---:|
+| prefix + `user` | **12** |
+| `user` only | **12** |
+
+Same number both ways, so the preamble is genuinely gone rather than ignored
+downstream.
+
 All of that lives in the **client**. That's the whole trick, and it took reading
-the binary to see it. This repo sends **6–38 prompt tokens** for the same answer.
-That's not an optimisation. That's deleting the middleman and his cut.
+three binaries to see it. Stripping it isn't an optimisation — it's deleting the
+middleman and his cut.
+
+## How the strip actually works, per source
+
+Different clients need different surgery, because they put the preamble in
+different places.
+
+**Antigravity** — the client builds `request.systemInstruction` and
+`request.tools` itself. This repo never constructs them: the request is one
+`contents` array and an optional `system` string you control. Nothing to strip,
+because nothing was added.
+
+**OpenCode** — the preamble arrives as `role: system` messages, and OpenCode
+labels its own requests with `x-opencode-*` headers. With
+`AGY_STRIP_SYSTEM=opencode` (the default), any request carrying one of those
+headers has its `system` and `developer` messages removed before the backend call.
+Tool declarations stay, because an agent without tools is just a chatbot. A plain
+client can ask for the same treatment with `x-crackagravity-strip-system: 1`.
+Set `AGY_STRIP_SYSTEM=off` to keep client system prompts.
+
+**ChatGPT / Codex** — the preamble is not in `instructions` (that field is empty).
+It rides in `input` as four `developer` items, and the project docs ride as a
+`user` item beginning `# AGENTS.md instructions for …`. This source drops every
+`system` and `developer` input item, never forwards `instructions`, and drops that
+`AGENTS.md` user item too unless you set `AGY_CODEX_STRIP_PROJECT_DOCS=0`.
+
+Two of the three answer with `X-Crackagravity-System-Stripped: 1` so you can see
+it happened without trusting the docs.
+
+**What this is not.** The tool *descriptions* still go upstream on the OpenCode
+and Codex lanes — the model needs to know what `exec_command` does to call it. The
+strip removes the client's editorialising, not the API surface.
 
 ## What's actually bypassed (and what isn't)
 
 **Gone, because it was client-side theatre:**
 
-- the 16.5k system prompt — not sent, not needed
+- the 16.5k Antigravity system prompt — not sent, not needed
 - the 14 tool declarations and the agent loop that drove them
 - the Proctor / `agent_monitoring` rater — never called, because no tool call is pending
 - the 235 MB process spawn — replaced by one `fetch`
 - the local hub control plane and its plaintext CSRF token
+- OpenCode's ~7.6k harness prompt and every `AGENTS.md` it injects as `system`
+- Codex's four `developer` messages — ~37k characters of "you are Codex, be a
+  good colleague", skills roster, multi-agent role and delegation policy
 - the telemetry cosplay some other proxies do (`unleash`, `recordTrajectoryAnalytics`, fake logs). This repo does **not** play that game. No fake client registration, none.
 
-**Still there, because it's Google's server, not your client:**
+**Still there, because these are the servers' rules, not your client's:**
 
 - the content filter on request text. It comes back as a perfectly normal `200`
   with `This request was blocked by Gemini's filters…` in the candidate text.
   No transport trick has ever moved that, and this repo doesn't pretend to.
 - model refusals. The model is the model, muppet.
-- per-account quota. `gemini-weekly`, `gemini-5h`, `3p-weekly`, `3p-5h`,
-  `gemini-argon-wtu-weekly`. `/v1/quota` shows you the real numbers.
+- per-account quota, on all three lanes: `gemini-weekly`, `gemini-5h`,
+  `3p-weekly`, `3p-5h` from Antigravity; OpenCode's free window; ChatGPT's 5h and
+  weekly windows. `/v1/quota` shows the real numbers and says `unknown` when it
+  cannot read one.
+- the model catalogs. They belong to the accounts, not to this repo — the ChatGPT
+  list changed from 11 entries to 4 within a single evening, no code involved.
 
 If you came here for "bypass Gemini's filter", look elsewhere. If you came here
-because the official client wastes 99.7% of your tokens on scaffolding, welcome,
-sit down, this is the one.
+because the official clients waste your quota on scaffolding before answering,
+welcome, sit down, this is the one.
 
-## Does the Antigravity window need to be open?
+## Do the client apps need to be open?
 
-**No, and this is the part that makes people's heads fall off.** The app talks
-straight to `daily-cloudcode-pa.googleapis.com`. The IDE, the CLI binary, the
-hub — close all of it, uninstall the CLI if you want.
+**No, and this is the part that makes people's heads fall off.** Each lane talks
+straight to its backend:
 
-The only thing it needs from that install is the **OAuth refresh token** the
-client already dumped into Windows Credential Manager (`gemini:antigravity`).
-Read once, cached, refreshed by this repo from then on. That's it.
+| lane | goes to | needs |
+|---|---|---|
+| gemini | `daily-cloudcode-pa.googleapis.com` | the OAuth refresh token Antigravity left behind |
+| opencode | `opencode.ai` through the local service, or its database for quota state | one OpenCode sign-in, ever |
+| chatgpt | `chatgpt.com/backend-api/codex` | the OAuth pair Codex wrote to `~/.codex/auth.json` |
+
+The IDE, the CLI binary, the hub — close all of it, uninstall the CLI if you want.
+
+The gemini lane only needs the **OAuth refresh token** the client already dumped
+into Windows Credential Manager (`gemini:antigravity`). Read once, cached,
+refreshed by this repo from then on. That's it.
 
 - no credential store entry? `--login-token <refresh_token>`
 - no binary? set `AGY_CLIENT_ID` / `AGY_CLIENT_SECRET` (or install the client once)
 - nothing at all? then you have nothing to sell, go sign in somewhere
+
+The other two lanes need one sign-in each, and nothing more: OpenCode once (its
+service or its database, whichever is there), Codex once (`~/.codex/auth.json`).
+No sign-in means that source reports no models and an `unknown` quota row — the
+rest of the app still works.
 
 ## Install, and don't pretend this is hard
 
@@ -556,11 +658,13 @@ short-lived app-server this repo spawns itself. Both sources work with those
 apps closed. What you *do* need is a session they left behind: OpenCode signed
 in once, Codex signed in once.
 
-**Is the system prompt gone?** Yes. Client-side, deleted. The Proctor rater,
-gone. The tools, gone. Same for the ChatGPT source: four `developer` messages
-carrying ~37k characters of harness never leave the process. What's left is
-Google's content filter and the model's own opinions, and no local project moves
-those.
+**Is the system prompt gone?** Yes, on every lane that had one. Antigravity's
+16.5k prompt was never built. OpenCode's ~7.6k harness plus every `AGENTS.md` it
+injects is removed when the request carries its own headers. Codex's four
+`developer` messages — ~37k characters of harness, skills roster, multi-agent role
+and delegation policy — never leave the process. The Proctor rater, gone. What's
+left is the servers' content filters and the models' own opinions, and no local
+project moves those.
 
 **Will my account get nuked?** This path sends *less* than the official client:
 no telemetry replay, no client impersonation beyond a normal UA, no extra

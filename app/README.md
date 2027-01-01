@@ -143,19 +143,32 @@ ChatGPT lane when you want to be explicit.
 
 ### System prompt stripping
 
-Two of the three clients ship their own harness prompt, and neither one reaches
-a backend from here.
+Each client hides its preamble somewhere different, so each lane cuts differently.
 
-- **OpenCode** — `AGY_STRIP_SYSTEM=opencode` (default) drops `system`/`developer`
-  messages when the request carries an `x-opencode-*` header.
-- **ChatGPT / Codex** — every `system` and `developer` input item is dropped
-  before the request leaves the process, and `instructions` is never forwarded.
-  Codex's injected `# AGENTS.md instructions for …` user item is dropped too,
-  unless `AGY_CODEX_STRIP_PROJECT_DOCS=0`.
+**Antigravity** — nothing to cut. The client builds `request.systemInstruction`
+and `request.tools` itself; this app never constructs them, so the request is one
+`contents` array plus an optional `system` string the caller controls.
 
-Both answer with `X-Crackagravity-System-Stripped: 1`. Measured on the ChatGPT
-lane with a 19,000-character `system` + `developer` prefix: 12 prompt tokens with
-it, 12 without it.
+**OpenCode** — the preamble arrives as `role: system` messages. With
+`AGY_STRIP_SYSTEM=opencode` (default), a request carrying an `x-opencode-*` header
+loses its `system`/`developer` messages before the backend call. Tool declarations
+stay. A plain client can ask for the same with `x-crackagravity-strip-system: 1`.
+Measured on a 4,000-character system message: 4,019 prompt tokens normally, 18
+through here.
+
+**ChatGPT / Codex** — the preamble is *not* in `instructions` (that field is
+empty). It rides in `input` as four `developer` items (~29.4k + 5.4k + 2.2k + 0.3k
+characters), and the project docs ride as a `user` item starting
+`# AGENTS.md instructions for …`. This lane drops every `system` and `developer`
+input item, never forwards `instructions`, and drops that `AGENTS.md` user item
+too unless `AGY_CODEX_STRIP_PROJECT_DOCS=0`. Measured on a 19,000-character
+`system` + `developer` prefix: 12 prompt tokens with it, 12 without it.
+
+Both stripping lanes answer with `X-Crackagravity-System-Stripped: 1`.
+
+Tool *descriptions* still go upstream on the OpenCode and Codex lanes — the model
+needs to know what `exec_command` does in order to call it. The strip removes the
+client's editorialising, not the API surface.
 
 ### OpenAI, exactly like the docs
 
