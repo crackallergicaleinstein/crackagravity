@@ -1,6 +1,6 @@
 # crackagravity
 
-**crackagravity solves the quota problem. Antigravity limits, for whatever you actually want to do with them.**
+**crackagravity solves the quota problem. Your coding app's limits, but for other works.**
 
 You have a Google account sitting in the Antigravity client. That client burns
 your quota on 16.5k tokens of its own system prompt before your question even
