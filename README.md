@@ -126,7 +126,7 @@ with vibes. Here is what was actually run, on this box, on purpose:
 
 | scenario | how it was tested | result |
 |---|---|---|
-| repo in a folder with spaces | copied the tree to `C:\Users\usr\weird location\cracka gravity test` and ran everything from there | `--where`, `--doctor`, app boot, all three sources, **411 models** |
+| repo in a folder with spaces | copied the tree to `C:\Users\usr\weird location\cracka gravity test` and ran everything from there | `--where`, `--doctor`, app boot, all three sources, full catalog |
 | run from a different working directory | `cd C:\` then an absolute path to the CLI | works, resolves its own paths |
 | repo on a different drive | `D:` clone and `C:` copy, same commands | identical output |
 | non-default port | `launch.ps1 -Port 8797` | boots, `/health` OK |
@@ -179,11 +179,16 @@ with one key, one quota panel, and one set of endpoints.
 |---|---:|---|
 | **gemini** | 37 | Antigravity, through your OAuth pair |
 | **opencode** | 363 | local OpenCode service: free `opencode/*` plus OpenRouter/Go |
-| **chatgpt** | 11 | `~/.codex/auth.json`, straight to the ChatGPT backend |
-| **all** | **411** | `/v1/models?source=all` |
+| **chatgpt** | live | `~/.codex/auth.json`, straight to the ChatGPT backend |
+| **all** | `/v1/models?source=all` | everything the three accounts can see right now |
 
 `/v1/models` defaults to `all`, so any client sees the whole menu. Narrow it with
 `?source=gemini`, `?source=opencode`, `?source=chatgpt`.
+
+The counts move. Gemini and OpenCode are stable because they are tier- and
+catalog-driven, but the ChatGPT list is a rollout surface: it read 11 models on
+2027-01-01 and 4 the same evening, with no code change. That is why every number
+here is read live and none of them is baked into the app.
 
 Model ids resolve to their source without you doing anything:
 
@@ -564,8 +569,9 @@ project can promise anything about a remote account — anyone who does is lying
 to you.
 
 **Which models?** Whatever each account's tier gets. Asked live, never
-hardcoded — that's why the catalog doesn't rot like everyone else's. 411 across
-the three sources today; that number moves with your accounts.
+hardcoded — that's why the catalog doesn't rot like everyone else's. 37 + 363
+across the first two sources today, plus whatever the ChatGPT rollout is serving
+this hour.
 
 **Windows only?** The app and credential discovery, yes. The core client is
 plain Node and runs anywhere once you feed it `AGY_REFRESH_TOKEN`.

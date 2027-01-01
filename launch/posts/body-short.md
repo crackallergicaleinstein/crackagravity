@@ -23,9 +23,9 @@ per turn — 65k-character system prompt, 14 tool declarations, a per-tool-call
 tokens**, one `fetch`. Same quota, lasts a month instead of an afternoon.
 
 Three sources on one port now: Antigravity (37 models), local OpenCode (363), and
-the ChatGPT backend through your Codex session (11) — 411 total, one key, one
-quota panel. Same subtraction for each: the Codex harness ships ~37k characters
-of `developer` messages before your turn, and none of it leaves the process.
+the ChatGPT backend through your Codex session — one key, one quota panel. Same
+subtraction for each: the Codex harness ships ~37k characters of `developer`
+messages before your turn, and none of it leaves the process.
 
 Thinking is a number, not a vibe: 1024/8192/30000 → 153/348/1218 thought tokens,
 measured. Local API, Windows app with key management and a live reasoning panel,
@@ -51,5 +51,5 @@ https://github.com/crackallergicaleinstein/crackagravity
 
 > Paying per token for models your Antigravity plan already covers? crackagravity
 > solves it — your quota as a local OpenAI/Claude API, 6–38 tokens per call instead
-> of 21,830. Three sources, 411 models, one key.
+> of 21,830. Three sources, one key, one quota panel.
 > github.com/crackallergicaleinstein/crackagravity

@@ -62,7 +62,11 @@ model, so flipping between them does not lose your place.
 |---|---:|---|
 | `gemini` | 37 | Antigravity, through the OAuth pair |
 | `opencode` | 363 | local OpenCode service |
-| `chatgpt` | 11 | `~/.codex/auth.json` → `chatgpt.com/backend-api/codex` |
+| `chatgpt` | live | `~/.codex/auth.json` → `chatgpt.com/backend-api/codex` |
+
+Counts are read live on every catalog request, never cached into the source. The
+ChatGPT list is a rollout surface and changes without warning — 11 models one
+evening, 4 a few hours later, same code.
 
 The quota panel shows all four groups at once (Gemini, Claude/GPT, OpenCode,
 ChatGPT) and reads each from its own source. When a source cannot be read, the
