@@ -418,21 +418,52 @@ export async function chat({
  * the desktop app is open or closed: a short-lived app-server is spawned here,
  * asked once, and killed. Result is cached because the spawn is not free.
  */
-const CODEX_BIN = process.env.AGY_CODEX_BIN
-  || path.join(process.env.LOCALAPPDATA || '', 'OpenAI', 'Codex', 'bin', '61932a3e1699bb65', 'codex.exe');
+/**
+ * Locate the Codex binary. The install directory is a content hash that changes
+ * on every Codex update, so it is discovered, never assumed: env override first,
+ * then any `codex.exe` under the known bin roots, then `codex` on PATH.
+ */
+const CODEX_BIN = process.env.AGY_CODEX_BIN || '';
 const RATE_LIMIT_TTL_MS = Number(process.env.AGY_CHATGPT_LIMIT_TTL_MS || 120_000);
 let rateLimitCache = { at: 0, value: null };
+let codexBinCache = '';
 
 function codexBinary() {
-  if (fs.existsSync(CODEX_BIN)) return CODEX_BIN;
-  for (const base of [path.join(process.env.LOCALAPPDATA || '', 'OpenAI', 'Codex', 'bin')]) {
-    try {
-      for (const dir of fs.readdirSync(base)) {
-        const candidate = path.join(base, dir, 'codex.exe');
-        if (fs.existsSync(candidate)) return candidate;
-      }
-    } catch { /* no install */ }
+  if (codexBinCache) return codexBinCache;
+  if (CODEX_BIN && fs.existsSync(CODEX_BIN)) {
+    codexBinCache = CODEX_BIN;
+    return codexBinCache;
   }
+
+  const roots = [
+    path.join(process.env.LOCALAPPDATA || '', 'OpenAI', 'Codex', 'bin'),
+    path.join(process.env.APPDATA || '', 'OpenAI', 'Codex', 'bin'),
+    path.join(process.env.ProgramFiles || '', 'OpenAI', 'Codex', 'bin'),
+  ].filter(Boolean);
+
+  for (const root of roots) {
+    let entries = [];
+    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const candidate = path.join(root, entry.name, 'codex.exe');
+      if (fs.existsSync(candidate)) {
+        codexBinCache = candidate;
+        return codexBinCache;
+      }
+    }
+  }
+
+  // Last resort: whatever `codex` resolves to on PATH.
+  for (const dir of String(process.env.PATH || '').split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex');
+    if (fs.existsSync(candidate)) {
+      codexBinCache = candidate;
+      return codexBinCache;
+    }
+  }
+
   return '';
 }
 

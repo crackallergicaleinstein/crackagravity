@@ -126,13 +126,22 @@ with vibes. Here is what was actually run, on this box, on purpose:
 
 | scenario | how it was tested | result |
 |---|---|---|
-| repo in a different folder | copied the whole tree to `C:\Users\usr\crackagravity-located-elsewhere` and ran it from there | `--doctor` all OK, **14/14 selftest** |
-| run from a different working directory | `cd C:\` then absolute path to the CLI | works, resolves its own paths |
+| repo in a folder with spaces | copied the tree to `C:\Users\usr\weird location\cracka gravity test` and ran everything from there | `--where`, `--doctor`, app boot, all three sources, **411 models** |
+| run from a different working directory | `cd C:\` then an absolute path to the CLI | works, resolves its own paths |
+| repo on a different drive | `D:` clone and `C:` copy, same commands | identical output |
+| non-default port | `launch.ps1 -Port 8797` | boots, `/health` OK |
+| port already taken by another app | squatter on 8799, then `launch.ps1 -Port 8799` | detects it is not us, moves to 8800 |
+| Codex not installed at all | `AGY_CODEX_BIN` / `CODEX_HOME` pointed at nothing | quota row says `no ChatGPT session`, no crash |
+| OpenCode not running and no state | service file and DB pointed at nothing | quota row says `unknown`, no crash |
 | Antigravity in a nonstandard place, with spaces | copied `agy.exe` to `C:\Users\usr\weird install location\Antigravity Stuff\bin\`, set `AGY_BIN` | found `via env`, real answer `elsewhere-ok` |
 | client not installed at all | `AGY_NO_BINARY=1` + cached pair | **14/14 selftest** — binary is not needed once the pair is cached |
 | keyring entry renamed | pointed the cache at `bogus:gone` | full credential scan adopted `gemini:antigravity` again |
 | no keyring entry | `AGY_REFRESH_TOKEN` seed | supported, tested in isolation |
 | binary discovery | known path and running-process branches hit; registry / `PATH` / bounded scan are the same code path | `--where` prints exactly which branch won |
+
+The one absolute path in the codebase was the Codex install directory, which is a
+content hash that changes on every Codex update. It is discovered now: env
+override, then any `codex.exe` under the known bin roots, then `codex` on `PATH`.
 
 Run this on a machine that misbehaves before you file a bug:
 
@@ -144,7 +153,7 @@ It prints every candidate in order, the winner, the keyring target, the token
 source, the client-pair source and the state directory. No guesswork, no
 "works on my machine".
 
-**What "any PC" does not mean.** Three honest limits:
+**What "any PC" does not mean.** Four honest limits:
 
 - **Windows.** The credential store is wincred and the discovery shell is
   PowerShell. On Linux/macOS the core client runs fine, but you supply the token:
@@ -153,6 +162,10 @@ source, the client-pair source and the state directory. No guesswork, no
   nothing.
 - **A Google account that signed into Antigravity once** — the quota belongs to
   that account, not to the machine.
+- **A signed-in client for the other two sources.** The repo moves freely; the
+  accounts it borrows do not. No OpenCode sign-in means no OpenCode models, no
+  Codex sign-in means no ChatGPT models. Both degrade to an `unknown` quota row
+  instead of a crash, so the app still boots and the gemini lane still works.
 
 Everything else is discovered at runtime, and re-discovered when a vendor update
 moves it. That is the whole point.

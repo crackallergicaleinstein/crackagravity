@@ -34,6 +34,17 @@ function Test-Port([string]$h, [int]$p) {
     } catch { return $false }
 }
 
+# A bare TCP probe says "open", not "ours". A port left in TIME_WAIT, or a
+# different app squatting on 8790, both pass Test-Port — and the old script then
+# skipped startup and reported success. Ask the app itself instead.
+function Test-App([string]$h, [int]$p) {
+    try {
+        $res = Invoke-WebRequest -Uri "http://${h}:${p}/health" -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
+        if ($res.StatusCode -ne 200) { return $false }
+        return ($res.Content -match '"app"\s*:\s*"crackagravity"')
+    } catch { return $false }
+}
+
 function Stop-AppServer {
     Get-CimInstance Win32_Process -Filter "Name='node.exe'" -ErrorAction SilentlyContinue |
         Where-Object { $_.CommandLine -match 'server\.mjs' -and $_.CommandLine -notmatch 'legacy-shim' } |
@@ -48,8 +59,18 @@ if ($Restart) {
 }
 
 $url = "http://${BindHost}:${Port}/"
+$alreadyOurs = Test-App $BindHost $Port
 
-if (-not (Test-Port $BindHost $Port)) {
+if (-not $alreadyOurs) {
+    if (Test-Port $BindHost $Port) {
+        # Something answers on the port but it is not this app.
+        Write-Host "port $Port is taken by another process; starting on a free port instead"
+        for ($candidate = $Port + 1; $candidate -lt $Port + 40; $candidate++) {
+            if (-not (Test-Port $BindHost $candidate)) { $Port = $candidate; break }
+        }
+        $url = "http://${BindHost}:${Port}/"
+        Write-Host "using $url"
+    }
     Write-Host "starting crackagravity on $url"
     $env:AGY_APP_PORT = "$Port"
     $env:AGY_APP_HOST = $BindHost
