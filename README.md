@@ -611,6 +611,20 @@ Tool-loop proof, same day, `gemini-3.1-flash-lite` through Codex: model called
 `exec_command`, wrote a file, read it back, answered. `apply_patch` custom tool
 also completed.
 
+Catalog proof, and the reason to trust model IDs over display names. Four
+different slugs in the live Antigravity catalog answer to one label:
+
+| slug | `display_name` |
+|---|---|
+| `gemini-2.5-flash` | Gemini 3.5 Flash Lite |
+| `gemini-2.5-flash-lite` | Gemini 3.5 Flash Lite |
+| `gemini-2.5-flash-thinking` | Gemini 3.5 Flash Lite |
+| `gemini-3.5-flash-lite` | Gemini 3.5 Flash Lite |
+
+The slug says 2.5, the label says 3.5, and three of them are not the model the
+label claims. Pick by `id`, never by the pretty name — that is why every example
+in this README uses the slug.
+
 ![crackagravity](launch/social-card.png)
 
 ## Repo layout
