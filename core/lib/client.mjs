@@ -98,6 +98,7 @@ export function toToolConfig(toolChoice) {
 /** Build the request envelope the backend expects. */
 export function buildEnvelope({
   model, contents, system, thinkingLevel, thinkingBudget, maxOutputTokens,
+  temperature, topP, topK, stop, seed, presencePenalty, frequencyPenalty,
   tools, toolConfig, requestType = 'chat', extra, includeThoughts = true,
 }) {
   const request = { contents };
@@ -108,6 +109,29 @@ export function buildEnvelope({
   if (Number.isFinite(maxOutputTokens) && maxOutputTokens > 0) {
     generationConfig.maxOutputTokens = Math.min(Math.trunc(maxOutputTokens), 65_536);
   }
+  if (Number.isFinite(temperature)) {
+    generationConfig.temperature = Math.max(0, Math.min(2, Number(temperature)));
+  }
+  if (Number.isFinite(topP)) {
+    generationConfig.topP = Math.max(0, Math.min(1, Number(topP)));
+  }
+  if (Number.isFinite(topK)) {
+    generationConfig.topK = Math.max(1, Math.trunc(Number(topK)));
+  }
+  if (Number.isFinite(seed)) {
+    generationConfig.seed = Math.trunc(Number(seed));
+  }
+  if (Number.isFinite(presencePenalty)) {
+    generationConfig.presencePenalty = Math.max(-2, Math.min(2, Number(presencePenalty)));
+  }
+  if (Number.isFinite(frequencyPenalty)) {
+    generationConfig.frequencyPenalty = Math.max(-2, Math.min(2, Number(frequencyPenalty)));
+  }
+  const stops = (Array.isArray(stop) ? stop : stop === undefined || stop === null || stop === '' ? [] : [stop])
+    .map((value) => String(value))
+    .filter(Boolean)
+    .slice(0, 5);
+  if (stops.length > 0) generationConfig.stopSequences = stops;
   // Thoughts only come back when asked for; asking is what fills the app's
   // reasoning panel and the `reasoning` deltas other clients expect.
   //

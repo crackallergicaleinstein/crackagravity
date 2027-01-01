@@ -17,6 +17,18 @@ window.addEventListener('unhandledrejection', (e) => crashbar(String((e.reason &
 const state = {
   models: [],
   model: '',
+  modelSource: '',
+  geminiModels: [],
+  opencodeModels: [],
+  chatgptModels: [],
+  geminiModel: '',
+  opencodeModel: '',
+  chatgptModel: '',
+  opencodeUsage: null,
+  opencodeFreeLimit: null,
+  opencodeError: '',
+  chatgptAccount: null,
+  chatgptError: '',
   thinking: '',
   budget: 0,
   levels: [],
@@ -97,63 +109,192 @@ async function loadState() {
   $('api-base').textContent = `http://${s.app.host}:${s.app.port}/v1`;
   $('key-state').textContent = s.settings.apiKey ? 'key required · bearer / x-api-key' : 'key open · loopback only';
 
-  if (!state.model) state.model = s.settings.model;
+  if (!state.modelSource) state.modelSource = normalizeSource(s.settings.source);
+  if (!state.geminiModel) state.geminiModel = s.settings.model || '';
+  if (!state.opencodeModel) state.opencodeModel = s.settings.opencode_model || '';
+  if (!state.chatgptModel) state.chatgptModel = s.settings.chatgpt_model || '';
+  if (!state.model) state.model = state[SOURCE_STORE[state.modelSource]] || state.geminiModel;
+  if (s.chatgpt) state.chatgptAccount = s.chatgpt;
   if (!state.thinking && s.settings.thinking) state.thinking = s.settings.thinking;
   if (!state.budget && s.settings.thinking_budget) state.budget = Number(s.settings.thinking_budget) || 0;
   return s;
 }
 
-async function loadModels() {
-  const data = await apiJson('/api/models?quota=1');
-  state.models = data.models;
-  state.source = data.source;
-  $('model-source').textContent = data.source;
+function modelKey(m) {
+  if (state.modelSource === 'opencode') return m.ref;
+  return m.id;
+}
 
+function modelGroup(m) {
+  if (state.modelSource === 'opencode') return m.group || 'OpenCode';
+  if (state.modelSource === 'chatgpt') return 'ChatGPT';
+  return (m.groups && m.groups[0]) || m.provider || 'models';
+}
+
+function modelLabel(m) {
+  if (state.modelSource === 'chatgpt') {
+    const name = m.name || m.id;
+    return name === m.id ? m.id : `${name}`;
+  }
+  const name = state.modelSource === 'opencode' ? (m.name || m.id) : m.id;
+  const quota = m.quota == null ? '' : ` · ${(m.quota * 100).toFixed(0)}%`;
+  const kind = state.modelSource === 'opencode' && m.quota == null
+    ? (m.free ? ' · free' : m.paid ? ' · paid' : '')
+    : '';
+  return `${name}${kind}${quota}`;
+}
+
+function fillModelSelect(select, selected) {
+  if (!select) return;
+  select.innerHTML = '';
   const groups = new Map();
   for (const m of state.models) {
-    const group = (m.groups && m.groups[0]) || m.provider;
+    const group = modelGroup(m);
     if (!groups.has(group)) groups.set(group, []);
     groups.get(group).push(m);
   }
-
-  const select = $('model-select');
-  select.innerHTML = '';
   for (const [group, items] of groups) {
     const og = document.createElement('optgroup');
     og.label = group;
     for (const m of items) {
       const opt = document.createElement('option');
-      opt.value = m.id;
-      const quota = m.quota === null ? '' : ` · ${(m.quota * 100).toFixed(0)}%`;
-      opt.textContent = `${m.id}${quota}`;
-      if (m.id === state.model) opt.selected = true;
+      opt.value = modelKey(m);
+      opt.textContent = modelLabel(m);
+      if (opt.value === selected) opt.selected = true;
       og.appendChild(opt);
     }
     select.appendChild(og);
   }
+  select.value = selected || '';
+}
 
-  if (!state.models.some((m) => m.id === state.model)) {
-    state.model = state.models[0]?.id || '';
-    select.value = state.model;
+const SOURCE_STORE = {
+  gemini: 'geminiModel',
+  opencode: 'opencodeModel',
+  chatgpt: 'chatgptModel',
+};
+
+function normalizeSource(source) {
+  return source === 'opencode' || source === 'chatgpt' ? source : 'gemini';
+}
+
+function sourceModels(source) {
+  if (source === 'opencode') return state.opencodeModels;
+  if (source === 'chatgpt') return state.chatgptModels;
+  return state.geminiModels;
+}
+
+function applyModelSource(source, { persist = false } = {}) {
+  const next = normalizeSource(source);
+  if (state.modelSource && state.modelSource !== next) {
+    state[SOURCE_STORE[state.modelSource]] = state.model;
   }
+  state.modelSource = next;
+  state.models = sourceModels(next);
+
+  let selected = state[SOURCE_STORE[next]];
+  if (!state.models.some((m) => modelKey(m) === selected)) {
+    selected = state.models.length ? modelKey(state.models[0]) : '';
+  }
+  state.model = selected;
+  state[SOURCE_STORE[next]] = selected;
+
+  for (const chip of document.querySelectorAll('#source-tabs [data-source]')) {
+    chip.setAttribute('aria-pressed', String(chip.dataset.source === next));
+  }
+  fillModelSelect($('model-select'), state.model);
+  fillModelSelect($('chat-model'), state.model);
   renderModelMeta();
   renderThinking();
+  if (typeof renderSnippet === 'function') renderSnippet();
+  if (typeof syncChatBar === 'function') syncChatBar();
+  if (persist) persistModelSelection();
+}
+
+async function persistModelSelection() {
+  const body = { source: state.modelSource };
+  if (state.model) body.model = state.model;
+  try {
+    await apiJson('/api/settings', { method: 'POST', body: JSON.stringify(body) });
+  } catch { /* non-fatal */ }
+}
+
+async function loadModels() {
+  const [data, opencode, chatgpt] = await Promise.all([
+    apiJson('/api/models?quota=1'),
+    apiJson('/api/opencode').catch((e) => ({ error: e.message })),
+    apiJson('/api/models?source=chatgpt').catch((e) => ({ error: e.message })),
+  ]);
+  state.source = data.source;
+  $('model-source').textContent = data.source;
+  state.geminiModels = data.models || [];
+  if (opencode.error) {
+    state.opencodeModels = [];
+    state.opencodeUsage = null;
+    state.opencodeFreeLimit = null;
+    state.opencodeError = opencode.error;
+  } else {
+    state.opencodeModels = opencode.models || [];
+    state.opencodeUsage = opencode.usage || null;
+    state.opencodeFreeLimit = opencode.freeLimit || null;
+    state.opencodeError = '';
+  }
+  if (chatgpt.error) {
+    state.chatgptModels = [];
+    state.chatgptAccount = null;
+    state.chatgptError = chatgpt.error;
+  } else {
+    state.chatgptModels = chatgpt.models || [];
+    state.chatgptAccount = chatgpt.account || null;
+    state.chatgptError = '';
+  }
+  applyModelSource(state.modelSource || 'gemini', { persist: false });
 }
 
 function currentModel() {
-  return state.models.find((m) => m.id === state.model) || null;
+  return state.models.find((m) => modelKey(m) === state.model) || null;
 }
 
 function renderModelMeta() {
   const m = currentModel();
-  if (!m) { $('model-meta').textContent = '—'; $('pill-model').textContent = '—'; return; }
-  $('model-meta').innerHTML = `<b>${m.provider}</b> · ctx ${fmtCtx(m.ctx)} · ${m.thinking ? 'thinking' : 'no thinking'}`;
-  $('pill-model').textContent = m.id;
+  if (!m) {
+    let message = '—';
+    if (state.modelSource === 'opencode') message = state.opencodeError ? `OpenCode unavailable: ${state.opencodeError}` : 'no OpenCode models';
+    if (state.modelSource === 'chatgpt') message = state.chatgptError ? `ChatGPT unavailable: ${state.chatgptError}` : 'no ChatGPT models';
+    $('model-meta').textContent = message;
+    $('pill-model').textContent = '—';
+    return;
+  }
+  const bits = [
+    `<b>${escapeHtml(m.provider || '')}</b>`,
+    `ctx ${fmtCtx(m.ctx)}`,
+    ...(m.out ? [`out ${fmtCtx(m.out)}`] : []),
+  ];
+  if (state.modelSource === 'chatgpt') {
+    const plan = state.chatgptAccount?.plan ? `${state.chatgptAccount.plan} plan` : '';
+    bits.push(m.thinking ? 'thinking' : 'no thinking');
+    if (plan) bits.push(plan);
+    if (state.chatgptAccount?.email) bits.push(escapeHtml(state.chatgptAccount.email));
+  } else if (state.modelSource === 'opencode') {
+    bits.push(m.free ? 'free' : m.paid ? 'paid' : '');
+    bits.push((m.variants && m.variants.length) ? 'thinking' : 'no thinking');
+    if (m.cost && m.cost[0] && (m.cost[0].input || m.cost[0].output)) {
+      bits.push(`$${Number(m.cost[0].input).toFixed(2)}/$${Number(m.cost[0].output).toFixed(2)}`);
+    }
+  } else {
+    bits.push(m.thinking ? 'thinking' : 'no thinking');
+  }
+  $('model-meta').innerHTML = bits.filter(Boolean).join(' · ');
+  $('pill-model').textContent = state.modelSource === 'opencode' || state.modelSource === 'chatgpt'
+    ? (m.name || m.id)
+    : m.id;
 }
 
 function renderThinking() {
   const m = currentModel();
-  state.levels = (m?.levels || []).slice();
+  state.levels = state.modelSource === 'opencode' || state.modelSource === 'chatgpt'
+    ? (m?.variants || m?.levels || []).filter((level) => level && String(level).toLowerCase() !== 'default')
+    : (m?.levels || []).slice();
   const wrap = $('thinking-chips');
   wrap.innerHTML = '';
 
@@ -161,7 +302,7 @@ function renderThinking() {
   auto.type = 'button';
   auto.className = 'chip auto';
   auto.textContent = 'auto';
-  auto.setAttribute('aria-pressed', String(!state.budget));
+  auto.setAttribute('aria-pressed', String(!state.budget && !state.thinking));
   auto.onclick = () => setBudget(0, '');
   wrap.appendChild(auto);
 
@@ -170,9 +311,13 @@ function renderThinking() {
     chip.type = 'button';
     chip.className = 'chip';
     chip.textContent = level;
-    chip.setAttribute('aria-pressed', String(state.budget === PRESETS[level]));
-    chip.title = `${PRESETS[level]} tokens`;
-    chip.onclick = () => setBudget(PRESETS[level], level);
+    const preset = PRESETS[String(level).toLowerCase()];
+    const active = state.modelSource === 'opencode' || state.modelSource === 'chatgpt'
+      ? state.thinking === level
+      : state.budget === preset && state.thinking === level;
+    chip.setAttribute('aria-pressed', String(active));
+    chip.title = preset ? `${preset} tokens` : 'model variant';
+    chip.onclick = () => setBudget(preset || 0, level);
     wrap.appendChild(chip);
   }
 
@@ -181,11 +326,21 @@ function renderThinking() {
   input.max = '32768';
 
   const label = labelForBudget(state.budget);
-  $('thinking-note').textContent = state.budget ? `${state.budget} tok` : 'default';
-  $('thinking-help').textContent = state.budget
-    ? `sends thinkingConfig.thinkingBudget=${state.budget}${label ? ` (${label})` : ''}`
-    : 'model default — includeThoughts only';
-  $('hint').textContent = `thinking: ${state.budget ? `${state.budget} tokens` : 'model default'}`;
+  if (state.modelSource === 'opencode' || state.modelSource === 'chatgpt') {
+    $('thinking-note').textContent = state.thinking || (state.budget ? `${state.budget} tok` : 'default');
+    $('thinking-help').textContent = state.thinking
+      ? `sends reasoning effort "${state.thinking}"`
+      : state.budget
+        ? 'maps the budget to the nearest reasoning effort'
+        : 'model default';
+    $('hint').textContent = `thinking: ${state.thinking || (state.budget ? `${state.budget} tokens` : 'model default')}`;
+  } else {
+    $('thinking-note').textContent = state.budget ? `${state.budget} tok` : 'default';
+    $('thinking-help').textContent = state.budget
+      ? `sends thinkingConfig.thinkingBudget=${state.budget}${label ? ` (${label})` : ''}`
+      : 'model default — includeThoughts only';
+    $('hint').textContent = `thinking: ${state.budget ? `${state.budget} tokens` : 'model default'}`;
+  }
 }
 
 async function setBudget(budget, word) {
@@ -198,11 +353,16 @@ async function setBudget(budget, word) {
 }
 async function setModel(id) {
   state.model = id;
+  state[SOURCE_STORE[state.modelSource]] = id;
   state.thinking = '';
   state.budget = 0;
+  fillModelSelect($('model-select'), id);
+  fillModelSelect($('chat-model'), id);
   renderModelMeta();
   renderThinking();
-  try { await apiJson('/api/settings', { method: 'POST', body: JSON.stringify({ model: id, thinking: '' }) }); } catch { /* non-fatal */ }
+  if (typeof renderSnippet === 'function') renderSnippet();
+  if (typeof syncChatBar === 'function') syncChatBar();
+  try { await apiJson('/api/settings', { method: 'POST', body: JSON.stringify({ source: state.modelSource, model: id, thinking: '' }) }); } catch { /* non-fatal */ }
 }
 
 async function loadQuota() {
@@ -213,15 +373,26 @@ async function loadQuota() {
     for (const group of q.groups || []) {
       const name = document.createElement('div');
       name.className = 'qgroup-name';
-      name.textContent = group.displayName || '';
+      name.textContent = group.displayName || group.label || '';
       box.appendChild(name);
 
-      for (const b of group.buckets || []) {
+      const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+      if (!buckets.length) {
+        // Sources that report state rather than a bucket still get a row.
+        const note = document.createElement('div');
+        note.className = 'qrow';
+        const detail = group.description || group.note || group.plan || 'no buckets reported';
+        note.innerHTML = `<div class="qhead"><span>${escapeHtml(group.label || group.id || 'state')}</span><span>${escapeHtml(String(detail))}</span></div>`;
+        box.appendChild(note);
+        continue;
+      }
+
+      for (const b of buckets) {
         const fraction = Math.max(0, Math.min(1, Number(b.remainingFraction ?? 0)));
         const row = document.createElement('div');
         row.className = 'qrow';
         row.innerHTML = `
-          <div class="qhead"><span>${b.bucketId}</span><span>${(fraction * 100).toFixed(1)}%</span></div>
+          <div class="qhead"><span>${escapeHtml(b.bucketId || b.displayName || '')}</span><span>${(fraction * 100).toFixed(1)}%</span></div>
           <div class="qbar"><div class="qfill ${fraction > 0.5 ? '' : fraction > 0.15 ? 'warn' : 'low'}" style="width:${(fraction * 100).toFixed(1)}%"></div></div>`;
         row.title = b.description || '';
         box.appendChild(row);
@@ -445,7 +616,7 @@ async function send(promptText, opts = {}) {
     } else {
       const res = await api('/api/chat', {
         method: 'POST',
-        body: JSON.stringify({ model: state.model, thinking: state.thinking, thinking_budget: state.budget, messages: state.history }),
+        body: JSON.stringify({ source: state.modelSource, model: state.model, thinking: state.thinking, thinking_budget: state.budget, messages: state.history }),
         signal: controller.signal,
       });
 
@@ -572,6 +743,12 @@ async function boot() {
     renderAccount();
   });
   $('model-select').addEventListener('change', (e) => setModel(e.target.value));
+  for (const chip of document.querySelectorAll('#source-tabs [data-source]')) {
+    chip.addEventListener('click', () => {
+      if (chip.dataset.source === state.modelSource) return;
+      applyModelSource(chip.dataset.source, { persist: true });
+    });
+  }
   $('new-chat').addEventListener('click', clearChat);
   $('doctor').addEventListener('click', runDoctor);
 

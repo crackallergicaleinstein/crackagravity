@@ -30,6 +30,7 @@ function renderSnippet() {
   const base = apiBase();
   const key = snippetKey();
   const model = state.model || 'gemini-3.8-flash-low';
+  const geminiModel = state.geminiModel || 'gemini-3.8-flash-low';
 
   const bodies = {
     curl: `curl ${base}/chat/completions \\
@@ -63,6 +64,16 @@ const r = await client.chat.completions.create({
   messages: [{ role: 'user', content: 'hi' }],
 });
 console.log(r.choices[0].message.content);`,
+    opencode: `# run from the crackagravity folder; writes all 37 models with their context/output limits
+node tools/opencode-config.mjs --base-url "${base}" --api-key "${key}"
+
+# opencode model menu: crackagravity/<id>
+opencode run --model crackagravity/${geminiModel} "hi"`,
+    codex: `# run from the crackagravity folder; writes all 400 models, config.toml, and the Responses provider
+node tools/codex-config.mjs --base-url "${base}" --api-key "${key}"
+
+# codex desktop/cli now read the catalog and bill through crackagravity
+codex exec "hi"`,
   };
 
   $('snippet').textContent = bodies[API.snippet] || bodies.curl;

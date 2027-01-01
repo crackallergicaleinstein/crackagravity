@@ -21,26 +21,7 @@ function toast(message) {
 function fillChatModels() {
   const select = document.getElementById('chat-model');
   if (!select) return;
-  const groups = new Map();
-  for (const m of state.models) {
-    const group = (m.groups && m.groups[0]) || m.provider;
-    if (!groups.has(group)) groups.set(group, []);
-    groups.get(group).push(m);
-  }
-  select.innerHTML = '';
-  for (const [group, items] of groups) {
-    const og = document.createElement('optgroup');
-    og.label = group;
-    for (const m of items) {
-      const opt = document.createElement('option');
-      opt.value = m.id;
-      const quota = m.quota == null ? '' : ` · ${(m.quota * 100).toFixed(0)}%`;
-      opt.textContent = `${m.id}${quota}`;
-      og.appendChild(opt);
-    }
-    select.appendChild(og);
-  }
-  select.value = state.model;
+  if (typeof fillModelSelect === 'function') fillModelSelect(select, state.model);
 }
 
 function syncChatBar() {

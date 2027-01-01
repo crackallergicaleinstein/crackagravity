@@ -1,8 +1,9 @@
 # crackagravity — one window, one API
 
-A Windows app around the direct Antigravity lane: chat with the account's own
-quota, thinking control that actually changes the request, live reasoning in a
-side panel, and an OpenAI/Claude-compatible API on the same port.
+A Windows app around three direct lanes: Antigravity, the local OpenCode service,
+and the ChatGPT backend through your Codex session. Chat with the accounts you
+already have, thinking control that actually changes the request, live reasoning
+in a side panel, and an OpenAI/Claude/Responses-compatible API on the same port.
 
 No build step, no npm dependencies, no bundled binaries. Node 20+ is the only
 requirement.
@@ -12,6 +13,9 @@ app/
   crackagravity.cmd        double-click launcher (starts the server, opens the window)
   launch.ps1         same thing, with -Port / -NoWindow
   server.mjs         UI + /api/* + /v1/*
+  opencode.mjs       OpenCode source: catalog, sessions, free-limit detection
+  chatgpt.mjs        ChatGPT source: auth, catalog, turns, rate limits
+  codex.mjs          Responses ↔ chat conversion for Codex
   ui/                index.html, styles.css, app.js (vanilla, no framework)
   sdk/openai.mjs     drop-in for the `openai` package surface, for machines without it
   examples/          openai-node.mjs — the docs call pattern, local
@@ -46,11 +50,23 @@ python / node that carries whichever key you copy. This is where keys are made.
 **Chat** — the same engine with a window: transcript, thinking chips + numeric
 budget, and the reasoning panel.
 
-- **left rail** — account, live model picker (grouped by the backend's own
-  "Recommended" order, with per-model quota), thinking chips, budget box, quota
-  bars
+- **left rail** — account, **three source chips** (gemini / opencode / chatgpt),
+  live model picker, thinking chips, budget box, quota bars
 - **right** — the reasoning stream as it arrives, TTFT / elapsed / tokens /
   thought tokens, backend provenance, self-check button
+
+The rail switches between three model sources. Each keeps its own remembered
+model, so flipping between them does not lose your place.
+
+| source | models | read from |
+|---|---:|---|
+| `gemini` | 37 | Antigravity, through the OAuth pair |
+| `opencode` | 363 | local OpenCode service |
+| `chatgpt` | 11 | `~/.codex/auth.json` → `chatgpt.com/backend-api/codex` |
+
+The quota panel shows all four groups at once (Gemini, Claude/GPT, OpenCode,
+ChatGPT) and reads each from its own source. When a source cannot be read, the
+row says `unknown` rather than showing a made-up percentage.
 
 Thinking is a **token budget**, not a word. The chips are convenience presets
 that write a number into the `budget` box; the number is what ships as
@@ -110,11 +126,32 @@ also a same-origin session token injected into `index.html` so the UI can call
 | endpoint | shape |
 |---|---|
 | `POST /v1/chat/completions` | OpenAI — stream, non-stream, `tools`, `tool_choice`, `reasoning_effort` |
+| `POST /v1/responses` | OpenAI Responses — for Codex; streamed `response.*` events, function + custom tools |
 | `POST /v1/messages` | Claude Messages — stream, non-stream, `tools` with `input_schema`, `thinking.budget_tokens` |
 | `POST /v1/completions` | legacy text completion |
-| `GET /v1/models`, `/v1/models/{id}` | live catalog, `?quota=1`, `?refresh=1` |
+| `GET /v1/models`, `/v1/models/{id}` | live catalog, `?source=gemini\|opencode\|chatgpt\|all`, `?quota=1`, `?refresh=1` |
 | `GET /v1/quota`, `/v1/tier` | live buckets, tier, project |
 | `GET /health`, `/v1/doctor` | self-check, no model quota |
+
+A model id picks the source by itself: `gpt-…` goes to ChatGPT, anything with a
+`/` goes to OpenCode, everything else to Antigravity. `chatgpt/<id>` forces the
+ChatGPT lane when you want to be explicit.
+
+### System prompt stripping
+
+Two of the three clients ship their own harness prompt, and neither one reaches
+a backend from here.
+
+- **OpenCode** — `AGY_STRIP_SYSTEM=opencode` (default) drops `system`/`developer`
+  messages when the request carries an `x-opencode-*` header.
+- **ChatGPT / Codex** — every `system` and `developer` input item is dropped
+  before the request leaves the process, and `instructions` is never forwarded.
+  Codex's injected `# AGENTS.md instructions for …` user item is dropped too,
+  unless `AGY_CODEX_STRIP_PROJECT_DOCS=0`.
+
+Both answer with `X-Crackagravity-System-Stripped: 1`. Measured on the ChatGPT
+lane with a 19,000-character `system` + `developer` prefix: 12 prompt tokens with
+it, 12 without it.
 
 ### OpenAI, exactly like the docs
 
@@ -185,7 +222,10 @@ quota. 14/14 on this host.
 
 `AGY_APP_PORT` (8790), `AGY_APP_HOST` (127.0.0.1), `AGY_APP_OPEN=0`,
 `AGY_TOKEN`, `AGY_CONCURRENCY` (4), `AGY_TIMEOUT_MS`, `AGY_HEARTBEAT_MS` (15000),
-`AGY_THINKING_LEVEL`, `AGY_ACCOUNTS_FILE`, `AGY_TOKEN_DIR`.
+`AGY_THINKING_LEVEL`, `AGY_ACCOUNTS_FILE`, `AGY_TOKEN_DIR`, `AGY_STRIP_SYSTEM`,
+`AGY_CODEX_STRIP_PROJECT_DOCS`, `AGY_CHATGPT_AUTH`, `AGY_CHATGPT_BASE`,
+`AGY_CHATGPT_LIMIT_TTL_MS`, `AGY_OPENCODE_DB`, `AGY_OPENCODE_PROBE_TTL_MS`,
+`AGY_CODEX_BIN`.
 
 ## Notes
 

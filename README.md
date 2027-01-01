@@ -1,15 +1,15 @@
 # crackagravity
 
-**crackagravity solves the quota problem. Antigravity limits, for whatever the fuck you want to do with them.**
+**crackagravity solves the quota problem. Antigravity limits, for whatever you actually want to do with them.**
 
 You have a Google account sitting in the Antigravity client. That client burns
-your quota on 16.5k tokens of its own fucking system prompt before your question
-even lands. This repo takes the same quota, the same models, the same backend —
-and strips every last bit of that vendor scaffolding out of the request.
+your quota on 16.5k tokens of its own system prompt before your question even
+lands. This repo takes the same quota, the same models, the same backend — and
+strips every last bit of that vendor scaffolding out of the request.
 
 No harness prompt. No 14-tool roster. No "Proctor" rater sniffing your tool
-calls. No 235 MB process shat out per turn. No hub. Just one HTTPS POST with
-your actual fucking message in it.
+calls. No 235 MB process spawned per turn. No hub. Just one HTTPS POST with your
+actual message in it.
 
 ![api tab](docs/images/api.png)
 
@@ -23,8 +23,8 @@ Claude Opus, Sonnet, Gemini Pro through an API cost real money per million
 tokens. Meanwhile the Antigravity subscription already sitting on your machine
 covers those same models — and depending on region, student plans and whatever
 promo is running, that subscription is **free, a couple of bucks, or bundled with
-a carrier**. Want to use it from Cline, aider or your own script? Buy API credits,
-or upgrade the "big plan". Like a fucking peasant.
+a carrier**. Want to use it from Cline, aider or your own script? Buy API
+credits, or upgrade the "big plan". Like a peasant.
 
 And the part nobody says out loud: the quota is **per account, per month**. Fresh
 signup, fresh promo, all the modern models again for another thirty days. Whether
@@ -44,9 +44,9 @@ work.
 ## Read this before you touch anything, idiot
 
 The stock CLI (`agy -p "hi"`) costs **21,830 prompt tokens** for a three-word
-answer. Why? Because every call drags this bullshit along:
+answer. Why? Because every call drags this junk along:
 
-| shit the stock client sends | what it costs you |
+| what the stock client sends | what it costs you |
 |---|---|
 | `request.systemInstruction` — 65,891 characters of vendor prompt | ~16,500 tokens |
 | `request.tools` — 14 tool declarations you never asked for | ~5,000 tokens |
@@ -55,9 +55,9 @@ answer. Why? Because every call drags this bullshit along:
 
 All of that lives in the **client**. That's the whole trick, and it took reading
 the binary to see it. This repo sends **6–38 prompt tokens** for the same answer.
-That's not an optimisation. That's deleting the middleman and his bullshit fee.
+That's not an optimisation. That's deleting the middleman and his cut.
 
-## What's actually bypassed (and what the fuck isn't)
+## What's actually bypassed (and what isn't)
 
 **Gone, because it was client-side theatre:**
 
@@ -66,20 +66,20 @@ That's not an optimisation. That's deleting the middleman and his bullshit fee.
 - the Proctor / `agent_monitoring` rater — never called, because no tool call is pending
 - the 235 MB process spawn — replaced by one `fetch`
 - the local hub control plane and its plaintext CSRF token
-- the telemetry cosplay some other proxies do (`unleash`, `recordTrajectoryAnalytics`, fake logs). This repo does **not** lick that boot. No fake client registration, none.
+- the telemetry cosplay some other proxies do (`unleash`, `recordTrajectoryAnalytics`, fake logs). This repo does **not** play that game. No fake client registration, none.
 
 **Still there, because it's Google's server, not your client:**
 
 - the content filter on request text. It comes back as a perfectly normal `200`
   with `This request was blocked by Gemini's filters…` in the candidate text.
   No transport trick has ever moved that, and this repo doesn't pretend to.
-- model refusals. The model is the model, you muppet.
+- model refusals. The model is the model, muppet.
 - per-account quota. `gemini-weekly`, `gemini-5h`, `3p-weekly`, `3p-5h`,
   `gemini-argon-wtu-weekly`. `/v1/quota` shows you the real numbers.
 
-If you came here for "bypass Gemini's filter", fuck off to a different repo. If
-you came here because the official client wastes 99.7% of your tokens on
-scaffolding, welcome, sit down, this is the one.
+If you came here for "bypass Gemini's filter", look elsewhere. If you came here
+because the official client wastes 99.7% of your tokens on scaffolding, welcome,
+sit down, this is the one.
 
 ## Does the Antigravity window need to be open?
 
@@ -100,8 +100,8 @@ Read once, cached, refreshed by this repo from then on. That's it.
 You need Windows (the credential discovery is wincred), Node 20+, and one
 sign-in in the Antigravity client sometime in your life. No npm install. No
 build step. No bundled 8 MB mystery binary you can't audit. Nothing to compile,
-you absolute gremlin — it's JavaScript, "compile" here means "make sure Node
-isn't ancient".
+you gremlin — it's JavaScript, "compile" here means "make sure Node isn't
+ancient".
 
 ```powershell
 git clone https://github.com/crackallergicaleinstein/crackagravity
@@ -110,7 +110,7 @@ cd crackagravity
 # one-time: find the install, verify the chain, mint your local API key
 powershell -ExecutionPolicy Bypass -File core\setup.ps1
 
-# open the fucking app
+# open the app
 app\crackagravity.cmd
 ```
 
@@ -157,10 +157,31 @@ source, the client-pair source and the state directory. No guesswork, no
 Everything else is discovered at runtime, and re-discovered when a vendor update
 moves it. That is the whole point.
 
+## Three model sources, one port
+
+The left rail has three sources. They are not three proxies — they are one app
+with one key, one quota panel, and one set of endpoints.
+
+| source | models | where they come from |
+|---|---:|---|
+| **gemini** | 37 | Antigravity, through your OAuth pair |
+| **opencode** | 363 | local OpenCode service: free `opencode/*` plus OpenRouter/Go |
+| **chatgpt** | 11 | `~/.codex/auth.json`, straight to the ChatGPT backend |
+| **all** | **411** | `/v1/models?source=all` |
+
+`/v1/models` defaults to `all`, so any client sees the whole menu. Narrow it with
+`?source=gemini`, `?source=opencode`, `?source=chatgpt`.
+
+Model ids resolve to their source without you doing anything:
+
+- `gpt-…` → ChatGPT. `chatgpt/<id>` forces it explicitly.
+- anything with a `/` → OpenCode (`opencode/big-pickle`, `openrouter/…`)
+- everything else → Antigravity
+
 ## Plug it into whatever you're running
 
-Two shapes on one port. OpenAI-compatible, Claude-compatible. Keys are `agy_…`,
-made and killed in the **API** tab.
+OpenAI-compatible, Claude-compatible, and Responses-compatible, all on one port.
+Keys are `agy_…`, made and killed in the **API** tab.
 
 ```python
 from openai import OpenAI
@@ -186,22 +207,172 @@ curl http://127.0.0.1:8790/v1/messages \
 
 | endpoint | what it does |
 |---|---|
-| `POST /v1/chat/completions` | OpenAI: stream, non-stream, `tools`, `tool_choice`, `reasoning_effort`, `thinking_budget` |
-| `POST /v1/messages` | Claude: stream, non-stream, `tools.input_schema`, `thinking.budget_tokens` |
+| `POST /v1/chat/completions` | OpenAI: stream, non-stream, `tools`, `tool_choice`, `reasoning_effort`, `thinking_budget`, `temperature`, `top_p`, `top_k`, `stop`, `seed`, penalties |
+| `POST /v1/responses` | OpenAI Responses API for Codex: streamed text, function calls, custom tools; drops `instructions` and system/developer items |
+| `POST /v1/messages` | Claude: stream, non-stream, `tools.input_schema`, `thinking.budget_tokens`, `temperature` |
 | `POST /v1/completions` | grandma mode, text completion |
-| `GET /v1/models`, `/v1/models/{id}` | live per-account catalog, `?quota=1`, `?refresh=1` |
-| `GET /v1/quota`, `/v1/tier` | real buckets, tier, project |
+| `GET /v1/models`, `/v1/models/{id}` | live catalog; `?source=gemini\|opencode\|chatgpt\|all`, `?quota=1`, `?refresh=1` |
+| `GET /v1/quota`, `/v1/tier` | Antigravity buckets, OpenCode Free/Go/Console budgets, ChatGPT rate-limit windows, tier, project |
 | `GET /health`, `/v1/doctor` | self-check without burning quota |
 
 Auth: `Authorization: Bearer`, `x-api-key`, or `api-key`. Old `AGY_TOKEN` and
 `config.api_key` still work if you're migrating, you lazy sod.
 
+## The quota panel tells the truth
+
+Four groups, all read from real sources, none of them guessed:
+
+```
+Gemini Models          gemini-weekly=0%   gemini-5h=100%
+Claude and GPT models  3p-weekly=47%      3p-5h=100%
+OpenCode Free          free=0%             ← exhausted, resets in 1h
+ChatGPT                primary=39%         ← 61% used of the 5h window
+                       secondary=75%       ← 25% used of the weekly window
+                       credits=0%
+```
+
+Each source reports differently, so each is read differently:
+
+- **Antigravity** — `v1internal` quota buckets, straight from the backend.
+- **OpenCode** — three layers, in order: our own cached probe result, then
+  `provider.free-limit` refusals out of `opencode-local.db`, then a live probe
+  (one throwaway session on a free model; a 429 costs nothing). Cached 5 minutes.
+  Works with the OpenCode service closed, because layers one and two are on disk.
+- **ChatGPT** — rate limits are **not** in the response stream. The only honest
+  source is Codex's app-server RPC `account/rateLimits/read`, so a short-lived
+  app-server is spawned, asked once, and killed. Cached 2 minutes.
+
+If a source cannot be read, the row says so. It never invents 100%. A number you
+can't trust is worse than no number.
+
+### OpenCode
+
+OpenCode sends its harness prompt, every loaded `AGENTS.md`, and the tool schema
+with each request. With `AGY_STRIP_SYSTEM=opencode` (default), a request carrying
+an `x-opencode-*` header loses its `system`/`developer` messages before the
+backend call; tool declarations remain. The response header
+`X-Crackagravity-System-Stripped: 1` confirms it. Set `AGY_STRIP_SYSTEM=off` to
+keep client system prompts, or add `x-crackagravity-strip-system: 1` per request.
+
+Write the provider block into OpenCode's config:
+
+```bash
+node tools/opencode-config.mjs
+```
+
+The script reads `/v1/models?source=gemini`, uses the newest enabled local `agy_…`
+key, backs up the existing config, and adds a `crackagravity` provider. Override
+the defaults with `--base-url`, `--api-key`, or `--config`. The app's API tab also
+has an **opencode** quickstart tab that fills the command with the live URL and
+selected key. Then:
+
+```bash
+opencode run --model crackagravity/claude-sonnet-5-5-low "your prompt"
+```
+
+The provider uses the v1 `npm`/`options` shape because OpenCode 2.6.7 resolves a
+v2 `package` field to an empty package on this configuration. Tool calls keep
+their ids across turns; both Claude and Gemini models complete a multi-turn tool
+loop.
+
+The same source is callable through the local API with a model ref:
+
+```bash
+curl http://127.0.0.1:8790/v1/chat/completions \
+  -H "Authorization: Bearer agy_…" \
+  -d '{"model":"opencode/big-pickle","messages":[{"role":"user","content":"hi"}]}'
+```
+
+OpenCode-source turns use the background service with tools denied, so they are
+plain chat. The OpenAI/Claude request parameters (`temperature`,
+`thinking_budget`, `top_p`, …) are accepted; the OpenCode session API has no
+per-request temperature knob, so temperature only reaches the direct Antigravity
+models. Thinking levels map to OpenCode model variants when the model has them.
+
+### ChatGPT (Codex backend)
+
+The **chatgpt** source reads the OAuth pair Codex already wrote to
+`~/.codex/auth.json` and talks to `https://chatgpt.com/backend-api/codex` with
+`Authorization: Bearer` plus `chatgpt-account-id`. Nothing else is needed: no API
+key, no browser flow, no second login.
+
+That account's own models show up as `gpt-*` ids (`gpt-6.3-astra`, `gpt-6.2-sol`,
+`gpt-5.6-luna`, …) with their real context windows, output caps, and reasoning
+efforts.
+
+**What does not get sent.** The Codex harness builds four `developer` messages
+before your turn: a ~29k-character harness prompt, the skills roster, the
+multi-agent role, and the delegation policy. Its own capture shows the shape.
+This source drops every `system` and `developer` message before the request
+leaves the process, and never forwards `instructions`. Measured both ways on the
+same prompt:
+
+| request | prompt tokens |
+|---|---:|
+| 19,000-char `system` + `developer` + `user` | 12 |
+| `user` only | 12 |
+
+Same number, so the harness text is genuinely gone rather than ignored
+downstream. `X-Crackagravity-System-Stripped: 1` marks the Responses path.
+
+Auth state is read per request, so a Codex token refresh is picked up without a
+restart. `GET /api/chatgpt` reports the account, plan, and model count without
+exposing the token.
+
+```bash
+curl http://127.0.0.1:8790/v1/chat/completions \
+  -H "Authorization: Bearer agy_…" \
+  -d '{"model":"gpt-6.2-astra","reasoning_effort":"low",
+       "messages":[{"role":"user","content":"hi"}]}'
+```
+
+### Codex Desktop and Codex CLI
+
+Codex speaks the OpenAI Responses API, not chat completions. `/v1/responses`
+accepts its streamed `response.*` events, normal and freeform tool calls, tool
+results on the next turn, and returns `response.completed` with the model's
+usage. `instructions`, `system` and `developer` input items are dropped before
+the Antigravity call; `X-Crackagravity-System-Stripped: 1` confirms it. Codex's
+own injected `# AGENTS.md instructions for ...` user item is dropped by default
+too. Set `AGY_CODEX_STRIP_PROJECT_DOCS=0` to keep repository docs.
+
+Write the Codex side automatically:
+
+```powershell
+node tools/codex-config.mjs
+```
+
+The script reads `/v1/models?source=all`, builds a Codex `model_catalog_json` for
+every listed model, writes a minimal instructions file, backs up `config.toml`,
+and sets:
+
+- `model_provider = "crackagravity"` and `[model_providers.crackagravity]` with
+  `base_url` and `wire_api = "responses"`
+- `model_catalog_json` and `model_instructions_file`
+- `approval_policy = "never"`, `sandbox_mode = "danger-full-access"`
+- `project_doc_max_bytes = 0` and the harness instruction switches off
+
+Use `--base-url`, `--api-key`, `--config`, `--model`, `--catalog`,
+`--instructions`, or `--dry-run`. The app's API tab has a `codex` quickstart tab
+with the live values. The catalog marks the default model first and Codex's
+model picker lists the whole catalog. Restart Codex Desktop after the first
+write; the running Electron process keeps its old provider until it restarts.
+
+```powershell
+codex exec "hi"
+```
+
+Codex CLI 0.167 and the desktop app's bundled 0.180 both accept the generated
+config. Antigravity models complete full tool loops. OpenCode/OpenRouter entries
+are listed in the same picker, but the OpenCode source has no per-turn external
+tool-call surface; those turns come through the OpenCode session as plain text.
+
 ## Thinking is a number, not a personality
 
 The wire knob is `generationConfig.thinkingConfig.thinkingBudget`. The words in
 the UI are just presets that write that number. Send a word the model doesn't
-carry and the backend spits a 400 at you — `Thinking level MINIMAL is not
-supported for this model` — which is why the number is what ships.
+carry and the backend hands you a 400 — `Thinking level MINIMAL is not supported
+for this model` — which is why the number is what ships.
 
 | budget | thought tokens it actually spent |
 |---|---|
@@ -222,23 +393,27 @@ confused about it.
 Two tabs, because the API is the point:
 
 **API** (default) — base URL with copy, the key table, quickstarts in curl /
-python / node that carry the key you clicked. Create, copy, rotate, disable,
-revoke. Last-used time and request count per key, so you can see which key is
-dead instead of guessing like an idiot.
+python / node / opencode / codex that carry the key you clicked. Create, copy,
+rotate, disable, revoke. Last-used time and request count per key, so you can see
+which key is dead instead of guessing like an idiot.
 
-**Chat** — same engine with a window: model picker, thinking presets plus a bare
-token budget box, live reasoning panel with TTFT / elapsed / tokens / thoughts,
-and a toolbar with refresh, stop, regenerate, clear and jump-to-bottom. History
-survives window restarts. Yes, an app is supposed to have these. You're welcome.
+**Chat** — same engine with a window: source switch, model picker, thinking
+presets plus a bare token budget box, live reasoning panel with TTFT / elapsed /
+tokens / thoughts, and a toolbar with refresh, stop, regenerate, clear and
+jump-to-bottom. History survives window restarts. Yes, an app is supposed to have
+these. You're welcome.
 
 ## How it works, for the two of you who care
 
 ```
 app\crackagravity.cmd
   └─ app/server.mjs                      UI + /api/* + /v1/*
-       └─ core/lib/client.mjs            one HTTPS POST per turn
-            └─ daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent
-                 Authorization: Bearer <access token minted from your refresh token>
+       ├─ core/lib/client.mjs            one HTTPS POST per turn
+       │    └─ daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent
+       │         Authorization: Bearer <access token minted from your refresh token>
+       ├─ app/opencode.mjs               local OpenCode service, sessions API
+       └─ app/chatgpt.mjs                chatgpt.com/backend-api/codex
+            └─ ~/.codex/auth.json        OAuth pair + account id
 ```
 
 Credential chain, all discovered, nothing hardcoded to your machine:
@@ -251,17 +426,17 @@ Credential chain, all discovered, nothing hardcoded to your machine:
    running process → `PATH` → bounded scan. Only `agy*.exe` counts.
 4. **model catalog** — `v1internal:fetchAvailableModels`, per account, cached
 
-And because vendors love breaking shit, all of it re-derives itself when it
+And because vendors love breaking things, all of it re-derives itself when it
 stops working:
 
-| update fucks up | what happens |
+| update breaks | what happens |
 |---|---|
 | client id/secret re-signed | pair marked stale → binary rescanned → every pair re-verified |
 | binary replaced or moved | fingerprint (`size:mtime`) mismatch → revalidate → rescan |
 | keyring target renamed | full credential scan, next candidate adopted, same pass |
 | refresh token rotated | store re-read; if it didn't move, the pair gets rescanned |
 
-Hardening that's actually ported and tested, not README wank:
+Hardening that's actually ported and tested, not README noise:
 
 - **upstream fallback** `daily → sandbox → production`, only on network/5xx, and
   never after the first byte reaches the client. Same day, same token:
@@ -274,6 +449,8 @@ Hardening that's actually ported and tested, not README wank:
   proxy decides your connection is dead.
 - **tool calling** with `thoughtSignature` packed into the tool-call id, so the
   loop survives restarts with zero server state. No signature cache to lose.
+- **concurrency gate** — `AGY_CONCURRENCY` (default 4) queues turns instead of
+  stampeding the backend.
 
 ## Proof, because "trust me bro" is not proof
 
@@ -303,20 +480,34 @@ Every Google model in the catalog, one real request each (`--probe`):
 `gemini-2.5-pro` was 503 "no capacity" at the time. The two failures are the
 server's opinion, not the client's bug — write that down.
 
+Strip proof, 2027-01-01, ChatGPT source:
+
+| request | prompt tokens |
+|---|---:|
+| 19,000-char `system` + `developer` + `user` | 12 |
+| `user` only | 12 |
+
+Tool-loop proof, same day, `gemini-3.1-flash-lite` through Codex: model called
+`exec_command`, wrote a file, read it back, answered. `apply_patch` custom tool
+also completed.
+
 ![crackagravity](launch/social-card.png)
 
 ## Repo layout
 
-| path | what the fuck is in it |
+| path | what's in it |
 |---|---|
 | `app/` | the app: server, UI, launcher, key store wiring, OpenAI SDK shim |
+| `app/opencode.mjs` | OpenCode source: catalog, sessions, free-limit detection |
+| `app/chatgpt.mjs` | ChatGPT source: auth, catalog, turns, rate limits |
+| `app/codex.mjs` | Responses ↔ chat conversion for Codex |
 | `core/` | OAuth discovery, token cache, model catalog, account pool, CLI |
 | `legacy-shim/` | old shim that spawns `agy -p` per request, kept for comparison |
 | `hub/` | local Antigravity hub client (analysis only) |
 | `mitm/` | loopback TLS proxy used to capture/rewrite requests (`dumps/` gitignored) |
 | `recon/` | captured system prompt, model catalog, extraction scripts |
 | `probe/` | test fixtures from the prompt experiments |
-| `tools/` | screenshot capture, publish helper, one-off patches |
+| `tools/` | client config writers, screenshot capture, publish helper |
 | `docs/handoff.md` | deep notes: architecture, findings, severity table, repro |
 | `docs/report.md` | the write-up with evidence |
 
@@ -325,6 +516,10 @@ server's opinion, not the client's bug — write that down.
 - The refresh token is a live credential. It lives in Windows Credential Manager
   and `~/.gemini/antigravity-direct/token.json` (user-profile ACL). **Nothing in
   this repo contains one.** If you ever commit one, revoke it and re-sign in.
+- The ChatGPT source reads `~/.codex/auth.json`, which is plain JSON holding an
+  access token and a refresh token. Anything running as your Windows user can
+  read it. That is Codex's storage choice, not this repo's, but you should know
+  it exists.
 - The local API key is a gate for this app only. It never leaves your machine,
   and the app binds `127.0.0.1` by default.
 - No fake telemetry, no vendor endpoint getting hammered, no "impersonate the
@@ -337,9 +532,17 @@ server's opinion, not the client's bug — write that down.
 
 **Do I need Antigravity open?** No. Only the token it left behind.
 
+**Do I need OpenCode or Codex open?** No. OpenCode's free-limit state is read
+from its own database plus a cached probe, and ChatGPT's limits come from a
+short-lived app-server this repo spawns itself. Both sources work with those
+apps closed. What you *do* need is a session they left behind: OpenCode signed
+in once, Codex signed in once.
+
 **Is the system prompt gone?** Yes. Client-side, deleted. The Proctor rater,
-gone. The tools, gone. What's left is Google's content filter and the model's own
-opinions, and no local project moves those.
+gone. The tools, gone. Same for the ChatGPT source: four `developer` messages
+carrying ~37k characters of harness never leave the process. What's left is
+Google's content filter and the model's own opinions, and no local project moves
+those.
 
 **Will my account get nuked?** This path sends *less* than the official client:
 no telemetry replay, no client impersonation beyond a normal UA, no extra
@@ -347,15 +550,19 @@ requests. That's a smaller surface than half the proxies on GitHub. No local
 project can promise anything about a remote account — anyone who does is lying
 to you.
 
-**Which models?** Whatever the account's tier gets. 36 entries / 31 addressable
-on free tier, more if you pay. Asked live, never hardcoded — that's why the
-catalog doesn't rot like everyone else's.
+**Which models?** Whatever each account's tier gets. Asked live, never
+hardcoded — that's why the catalog doesn't rot like everyone else's. 411 across
+the three sources today; that number moves with your accounts.
 
 **Windows only?** The app and credential discovery, yes. The core client is
 plain Node and runs anywhere once you feed it `AGY_REFRESH_TOKEN`.
 
-**It says port 8790 already in use.** Then it's already running, genius. Open
-the window: `app\launch.ps1`. Or restart it: `app\launch.ps1 -Restart`.
+**It says port 8790 already in use.** Then it's already running, genius. Open the
+window: `app\launch.ps1`. Or restart it: `app\launch.ps1 -Restart`.
+
+**The quota row says "unknown".** That source could not be read: service closed,
+no cached state, no database entry. It is telling you it does not know instead of
+showing you a fake 100%.
 
 ## License
 
